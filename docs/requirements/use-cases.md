@@ -1475,7 +1475,7 @@ Details:
 **Extensions:**
 - **3a. The student is already deactivated:**
   - 3a1. The system does not offer to deactivate a student who is already deactivated.
-  - 3a2. If the course admin or instructor requests the deactivation anyway (for example, from a list that is out of date), the system alerts her that this student is already deactivated, changes nothing, and the use case ends.
+  - 3a2. If the course admin or instructor requests the deactivation of a student who is already deactivated, the system alerts her that this student is already deactivated, changes nothing, and the use case ends.
 - **3b. The user may not deactivate this student:**
   - 3b1. The user is neither the course admin of the course that owns the student's course section nor an instructor assigned to that course section (BR-student-lifecycle, BR-section-scoped-access), or the student does not exist.
   - 3b2. The system denies the request (FR-SEC-deny-unauthorized), changes nothing, and the use case ends.
