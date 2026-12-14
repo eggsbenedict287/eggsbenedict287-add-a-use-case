@@ -182,8 +182,11 @@ No change. Deactivation sets the existing `enabled` column on the user (`PeerEva
 |---|---|---|
 | Main: an instructor assigned to her course section deactivates her | integration | 200; she reads `enabled` false; her team, weekly activity reports, and peer evaluations are unchanged |
 | Main: the course admin of her course, not assigned to her course section, deactivates her | integration | 200; `enabled` false |
+| Main step 4: the warning before deactivating | manual (no automated frontend tests) | the warning lists each consequence from BR-deactivated-student and asks for confirmation; no request is sent until she confirms |
+| Main step 6: the confirmation after deactivating | manual (no automated frontend tests) | after the 200, the system alerts that this student has been deactivated, and her row shows her as deactivated |
+| 3a1: the action is not offered for a student who is already deactivated | manual (no automated frontend tests) | a deactivated student's row offers no deactivate action; the 409 below is the automated guard |
 | 3a2: she is already deactivated | unit and integration | 409; nothing saved |
-| 3b: an instructor of another course section; a student (another student and herself); an unknown id | integration | 403 for each; she stays active |
+| 3b: an instructor of another course section; the course admin of another course, not assigned to her course section; a student (another student and herself); an unknown id | integration | 403 for each; she stays active |
 | 5a: cancel at the warning | manual (the repo has no automated frontend tests) | no request is sent; she stays active. Not automated: the trace names it untested |
 | Consequence: her unexpired token, and her sign-in | integration | her next request with the old token is 401; sign-in with her password is 401 |
 | Consequence: a teammate submits a new evaluation of her; a teammate edits an existing one in its open window | unit and integration | 400 naming the condition; 200 |
