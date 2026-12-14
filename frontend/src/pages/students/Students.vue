@@ -35,11 +35,11 @@
       <el-table-column label="Team" prop="teamName"></el-table-column>
       <el-table-column label="Status" prop="enabled">
         <template #default="{ row }">
-          <el-tag type="success" v-if="row.enabled">Enabled</el-tag>
-          <el-tag type="danger" v-else>Disabled</el-tag>
+          <el-tag type="success" v-if="row.enabled">Active</el-tag>
+          <el-tag type="danger" v-else>Deactivated</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="Operations" width="120">
+      <el-table-column label="Operations" width="160">
         <template #default="{ row }">
           <el-button
             icon="Edit"
@@ -48,6 +48,16 @@
             type="primary"
             @click.stop="showEditStudentDialog(row)"
           ></el-button>
+          <!-- UC-STU-deactivate-student: offered only for an active student (extension 3a1) -->
+          <el-tooltip v-if="row.enabled" content="Deactivate" placement="top">
+            <el-button
+              icon="CircleClose"
+              circle
+              plain
+              type="danger"
+              @click.stop="confirmDeactivation(row)"
+            ></el-button>
+          </el-tooltip>
         </template>
       </el-table-column>
       <template #empty>
@@ -77,8 +87,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { searchStudents } from '@/apis/student'
+import { h, onMounted, ref } from 'vue'
+import { deactivateStudent, searchStudents } from '@/apis/student'
 import type {
   SearchStudentByCriteriaResponse,
   Student,
@@ -86,7 +96,7 @@ import type {
 } from '@/apis/student/types'
 import { useSettingsStore } from '@/stores/settings'
 import EditStudentForm from './EditStudentForm.vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const searchCriteria = ref<StudentSearchCriteria>({
   sectionId: NaN,
@@ -162,6 +172,45 @@ function showEditStudentDialog(student: Student) {
 function closeDialog() {
   dialogVisible.value = false
   loadStudents()
+}
+
+// UC-STU-deactivate-student step 4: the consequences BR-deactivated-student defines, then confirmation
+const deactivationConsequences = [
+  'She can no longer sign in, and any session she has open stops working.',
+  'She stays on her team, and her weekly activity reports and peer evaluations are kept.',
+  'She owes no weekly activity report or peer evaluation, and no teammate owes a peer evaluation of her.',
+  'No new peer evaluation of her can be submitted, and the weekly peer evaluation report shows her only for weeks in which she was evaluated.',
+  'She can be reactivated later.',
+  'Unlike deletion, nothing is removed.'
+]
+
+async function confirmDeactivation(student: Student) {
+  const name = `${student.firstName} ${student.lastName}`
+  try {
+    await ElMessageBox.confirm(
+      h('div', [
+        h('p', `Deactivate ${name}?`),
+        h(
+          'ul',
+          { style: 'padding-left: 18px; margin: 8px 0 0' },
+          deactivationConsequences.map((consequence) => h('li', consequence))
+        )
+      ]),
+      'Deactivate a student',
+      { confirmButtonText: 'Deactivate', cancelButtonText: 'Cancel', type: 'warning' }
+    )
+  } catch {
+    return // Extension 5a: cancelled, so no request is sent and she stays active
+  }
+
+  try {
+    await deactivateStudent(student.id as number)
+    ElMessage.success(`${name} has been deactivated.`) // Step 6
+  } catch {
+    // Extension 3a2 (409) is already shown by the shared request interceptor; 403 routes to the forbidden page
+  } finally {
+    loadStudents()
+  }
 }
 
 import { useRouter } from 'vue-router'

@@ -13,12 +13,13 @@
     <el-form-item label="Username:" prop="username">
       <el-input v-model="studentBeingEdited.username"></el-input>
     </el-form-item>
-    <el-form-item label="Status:" prop="enabled">
+    <!-- Re-enabling only: deactivation is its own action with a warning (UC-STU-deactivate-student) -->
+    <el-form-item v-if="loadedAsDeactivated" label="Status:" prop="enabled">
       <el-switch
         v-model="studentBeingEdited.enabled"
         inline-prompt
-        active-text="Enabled"
-        inactive-text="Disabled"
+        active-text="Active"
+        inactive-text="Deactivated"
         style="--el-switch-on-color: #13ce66; --el-switch-off-color: #ff4949"
       />
     </el-form-item>
@@ -62,6 +63,9 @@ const studentBeingEdited = ref<Student>({
   email: ''
 })
 
+// The status control appears only for a deactivated student, as the interim way to reactivate her
+const loadedAsDeactivated = ref(false)
+
 const studentForm = ref<FormInstance>() // Form reference
 
 // Validation rules
@@ -94,6 +98,7 @@ async function loadStudent(studentId: number) {
   studentBeingEdited.value.id = result.data.id as number
   studentBeingEdited.value.username = result.data.username
   studentBeingEdited.value.enabled = result.data.enabled
+  loadedAsDeactivated.value = result.data.enabled === false
   studentBeingEdited.value.firstName = result.data.firstName
   studentBeingEdited.value.lastName = result.data.lastName
   studentBeingEdited.value.email = result.data.email
