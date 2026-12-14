@@ -141,6 +141,21 @@ sequenceDiagram
 | `GET /api/v1/evaluations/sections/{sectionId}/week/{week}` (changed) | unchanged | unchanged | a deactivated student appears only if at least one evaluation of her exists for that week | — |
 | every authenticated API route (changed) | — | — | — | the token's account is deactivated or gone → 401 |
 
+Contract details both sides rely on:
+
+- **Route rule.** `.requestMatchers(HttpMethod.POST, baseUrl + "/students/{studentId}/deactivation").access(studentLifecycleAuthorizationManager)`, placed with the other `/students/**` rules and before the deny-by-default `.denyAll()`. The pattern is exact, so neither `POST /students` (`permitAll`) nor any other rule matches it. The rule is the manager alone, with no extra role check.
+- **Who passes the manager.** `isCurrentUserInstructorOfStudentSection` uses the course section's instructors (`Section.instructors`), not the team's instructor. `isCurrentUserAdminOfStudentCourse` compares the caller with `section.course.courseAdmin`. Both load through `StudentRepository`, so an id that names an instructor or no user is not a `Student`: both return false and the request gets 403 (BR-instructor-lifecycle stays out of reach). Neither may throw.
+- **Bodies.** The 409 is `Result(false, StatusCode.CONFLICT, "<first> <last> is already deactivated.")`. The SPA shows it as an error message and refreshes the list (3a2). The 403 takes the shared Axios path to the forbidden page, which is acceptable for a denial (3b). The 401 for a deactivated account is the existing `AccountStatusException` mapping in `ExceptionHandlerAdvice` (`CustomBearerTokenAuthenticationEntryPoint` resolves through it), which already says "User account is abnormal."
+- **Peer evaluations.** There is one record per evaluator, evaluatee, and week. The form posts one per teammate (`addPeerEvaluation`) and edits through `PUT /evaluations/{evaluationId}` (`updatePeerEvaluation`). So the 400 rejects only a *new* evaluation of a deactivated teammate, and an edit never hits it. The form lists active teammates plus any teammate the student already evaluated that week, so an existing evaluation of a deactivated teammate stays editable (BR-evaluation-editable-until-close).
+- **Where Deactivate lives.** UC-STU-view-student is realized today by the `Students.vue` list and its edit dialog, so the row action is step 2's view. The search DTO already carries `enabled` (the Status tag), which drives 3a1.
+- **Step-4 warning text** names every consequence BR-deactivated-student lists:
+  - she can no longer sign in, and any session she has open stops working;
+  - she stays on her team, and her weekly activity reports and peer evaluations are kept;
+  - she owes nothing, and nobody owes a peer evaluation of her;
+  - no new peer evaluation of her can be submitted, and the weekly report shows her only for weeks in which she was evaluated;
+  - she can be reactivated later;
+  - unlike deletion, nothing is removed.
+
 ## Key decisions
 
 - **A dedicated `POST …/deactivation` route, not the general edit's `enabled` flag.** The flag path carries no warning or confirmation and shares the general edit's authorization rule, which also admits the student herself. Rejected: keeping the flag and adding a confirmation only in the browser, which leaves a server path that skips step 4. POST, not PUT, because a repeat is an error (3a2), not a no-op.
@@ -178,5 +193,9 @@ No change. Deactivation sets the existing `enabled` column on the user (`PeerEva
 | Trunk: a deactivated instructor's unexpired token | integration | 401 |
 
 ## Open questions / risks
+
+- **Accepted races.** If a student is deleted between the guard and the service, the request gets 404 instead of 403; it is still denied. Two simultaneous deactivations can both return 200 because there is no optimistic lock; the end state is the same and 3a2 only concerns a request made after she is deactivated.
+- **The per-request check runs wherever a bearer token is sent**, so a stale token on a public route also gets 401. The SPA signs in with HTTP Basic, so its sign-in is unaffected.
+- **Test data.** The dev seed (`seed/DataInitializer.java`) may lack a course admin who is not assigned to the student's course section, or an instructor of another course section. `/implement` adds them in a way that keeps existing integration tests passing.
 
 - The per-request lookup adds one primary-key read to every authenticated request. At this deployment's scale that is acceptable; if it ever is not, a short-lived cache is the next step, at the cost of a bounded delay before deactivation takes effect.
