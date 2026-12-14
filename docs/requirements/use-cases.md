@@ -1473,12 +1473,23 @@ Details:
 7. Use case ends.
 
 **Extensions:**
+- **3a. The student is already deactivated:**
+  - 3a1. The system does not offer to deactivate a student who is already deactivated.
+  - 3a2. If the course admin or instructor requests the deactivation anyway (for example, from a list that is out of date), the system alerts her that this student is already deactivated, changes nothing, and the use case ends.
+- **3b. The user may not deactivate this student:**
+  - 3b1. The user is neither the course admin of the course that owns the student's course section nor an instructor assigned to that course section (BR-student-lifecycle, BR-section-scoped-access), or the student does not exist.
+  - 3b2. The system denies the request (FR-SEC-deny-unauthorized), changes nothing, and the use case ends.
+- **5a. The course admin or instructor cancels the deactivation:**
+  - 5a1. The course admin or instructor declines the confirmation in step 4.
+  - 5a2. The system closes the warning without deactivating the student; the student stays active and the use case ends.
+
 **Priority:** Low
 **Frequency of Use:** Rare. Occurs occasionally when a student withdraws from a course section.
-**Business Rules:** BR-student-lifecycle
+**Business Rules:** BR-student-lifecycle, BR-deactivated-student, BR-submission-owed
 
 **Associated Information:**
-- Consequence of the deactivation: The student will no longer be able to log in or submit weekly activity reports and peer evaluations, but the student's account and her previously submitted work are kept in the system. Deactivation will NOT remove the student from the system, and the account can be reactivated in the future (UC-STU-reactivate-student: Reactivate a student). This is distinct from deletion (UC-STU-delete-student: Delete a student), which is a physical, unrecoverable delete. The course admin or instructor shall be able to cancel the use case at any time prior to submitting it.
+- Consequences of the deactivation (shown in step 4): the consequences BR-deactivated-student defines for her account, her team membership, the weekly activity reports and peer evaluations she owes and is owed, and the weekly peer evaluation report. Her account and her previously submitted work are kept, and the account can be reactivated later (UC-STU-reactivate-student: Reactivate a student). This is distinct from deletion (UC-STU-delete-student: Delete a student), which is a physical, unrecoverable delete.
+- Deactivation is offered only as its own action with the step-4 warning; the general edit of a student cannot deactivate her.
 
 **Related Use Cases:** UC-STU-delete-student: Delete a student; UC-STU-reactivate-student: Reactivate a student
 **Assumptions:**
