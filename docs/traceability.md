@@ -366,7 +366,7 @@ A business rule (`BR-*`, owned by [business-rules.md](requirements/business-rule
 | `BR-source-material-import` | `UC-AI-import-source-material` | — | — |
 | `BR-submission-owed` | `UC-EVA-section-evaluation-report`, `UC-NOT-remind-non-submitters`, `UC-STU-deactivate-student`, `UC-WAR-team-war-report` | `FR-NOT-weekly-reminder` | — |
 | `BR-student-lifecycle` | `UC-STU-deactivate-student`, `UC-STU-delete-student`, `UC-STU-reactivate-student` | `FR-SEC-active-account` | — |
-| `BR-deactivated-student` | `UC-STU-deactivate-student` | — | — |
+| `BR-deactivated-student` | `UC-EVA-submit-evaluation`, `UC-STU-deactivate-student` | — | — |
 | `BR-team-admin-only` | `UC-INS-assign-instructors`, `UC-INS-remove-instructor`, `UC-TEA-assign-students`, `UC-TEA-create-team`, `UC-TEA-delete-team`, `UC-TEA-edit-team`, `UC-TEA-remove-student` | — | — |
 | `BR-team-assignment-required` | `UC-EVA-submit-evaluation`, `UC-NOT-remind-non-submitters`, `UC-WAR-manage-activities` | — | — |
 | `BR-team-scoped-access` | _universal_ — 30 UCs (every authoring/CRUD use case) | `DI-team-scoping`, `FR-SEC-authorization`, `SEC-authorization`, `SI-export-formats`, (prose) | `QS-cross-team-denial` |
