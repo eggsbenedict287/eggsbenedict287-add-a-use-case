@@ -1528,6 +1528,8 @@ Details:
 
 **Associated Information:**
 - The course admin or instructor shall be able to cancel the use case at any time prior to submitting it.
+- Constraints carried from UC-STU-deactivate-student: Deactivate a student. A deactivated student never left her team (BR-deactivated-student), so reactivation returns her to that same team with no team re-assignment. She owes weekly activity reports and peer evaluations, and teammates owe peer evaluations of her, again only from the time she is reactivated; nothing is owed retroactively for the weeks she was deactivated (BR-submission-owed). Her teammates may submit new peer evaluations of her again.
+- Until this use case is built, re-enabling the student through the general edit of a student is the interim reactivation path; that edit can re-enable a student but cannot deactivate one.
 
 **Related Use Cases:** UC-STU-delete-student: Delete a student; UC-STU-deactivate-student: Deactivate a student
 **Assumptions:**
