@@ -1,6 +1,6 @@
 # Students (STU) Design
 
-> Realizes: UC-STU-deactivate-student
+> Realizes: UC-STU-deactivate-student (and the active-teammate change it forces in UC-EVA-submit-evaluation step 2)
 > Depends on: FR-SEC-active-account, FR-SEC-authorization, FR-SEC-deny-unauthorized, BR-student-lifecycle, BR-deactivated-student, BR-submission-owed, BR-section-scoped-access, BR-evaluation-editable-until-close
 > See: [use cases](../requirements/use-cases.md#student), [business rules](../requirements/business-rules.md), [architectural-design.md](architectural-design.md#shared-foundation-components) (shared-foundation component view; Crosscutting Concepts → Security & Compliance)
 > Designed against `main` at `59f0267` (2026-12-13).
@@ -70,6 +70,7 @@ classDiagram
 | `deactivateStudent(id)` | new | [`frontend/src/apis/student/index.ts`](../../frontend/src/apis/student/index.ts) |
 | Deactivate row action (active rows only) + step-4 consequences confirmation | changed | [`frontend/src/pages/students/Students.vue`](../../frontend/src/pages/students/Students.vue) |
 | Status control shown only for a deactivated student (re-enable only) | changed | [`frontend/src/pages/students/EditStudentForm.vue`](../../frontend/src/pages/students/EditStudentForm.vue) |
+| Peer evaluation form lists only teammates whose account is active (UC-EVA-submit-evaluation step 2, BR-deactivated-student); the server's 400 is the backstop | changed | [`frontend/src/pages/evaluations/SubmitTeamsEvaluations.vue`](../../frontend/src/pages/evaluations/SubmitTeamsEvaluations.vue) |
 | `SubmissionStatusService` (already excludes a deactivated student) | reused, unchanged | [`notification/SubmissionStatusService.java`](../../backend/src/main/java/team/projectpulse/notification/SubmissionStatusService.java) |
 
 ## Sequence
@@ -172,6 +173,7 @@ No change. Deactivation sets the existing `enabled` column on the user (`PeerEva
 | Consequence: her unexpired token, and her sign-in | integration | her next request with the old token is 401; sign-in with her password is 401 |
 | Consequence: a teammate submits a new evaluation of her; a teammate edits an existing one in its open window | unit and integration | 400 naming the condition; 200 |
 | Consequence: the weekly peer evaluation report | unit | a week with an evaluation of her lists her; a week without omits her |
+| UC-EVA-submit-evaluation step 2: the form omits a deactivated teammate | manual (no automated frontend tests) | the form for her teammate lists only active teammates; the server-side 400 above is the automated guard |
 | General edit | unit | `enabled` false is ignored (she stays active); `enabled` true re-enables a deactivated student |
 | Trunk: a deactivated instructor's unexpired token | integration | 401 |
 
