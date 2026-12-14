@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -21,7 +22,9 @@ import team.projectpulse.system.StatusCode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -135,6 +138,47 @@ class StudentDeactivationIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.enabled").value(false));
 
         assertThat(this.studentRepository.findById(this.john.getId()).orElseThrow().isEnabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("BR-student-lifecycle: the course admin not assigned to her course section can also reactivate her through the general edit")
+    void courseAdminNotAssignedToHerCourseSectionReactivatesHer() throws Exception {
+        String bingyangToken = login("b.wei@abc.edu");
+        Instructor bingyang = this.instructorRepository.findAll().stream().filter(i -> i.getEmail().equals("b.wei@abc.edu")).findFirst().orElseThrow();
+        Section johnsSection = this.john.getSection();
+        johnsSection.removeInstructor(bingyang);
+        this.sectionRepository.saveAndFlush(johnsSection);
+
+        deactivate(this.john.getId(), bingyangToken).andExpect(status().isOk());
+
+        // The Edit form loads her first, then saves with the status switched back to Active.
+        this.mockMvc.perform(get(this.baseUrl + "/students/" + this.john.getId()).header(HttpHeaders.AUTHORIZATION, bingyangToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(false));
+
+        JSONObject studentDto = new JSONObject()
+                .put("id", this.john.getId())
+                .put("username", this.john.getUsername())
+                .put("firstName", this.john.getFirstName())
+                .put("lastName", this.john.getLastName())
+                .put("email", this.john.getEmail())
+                .put("enabled", true);
+        this.mockMvc.perform(put(this.baseUrl + "/students/" + this.john.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bingyangToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(studentDto.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flag").value(true))
+                .andExpect(jsonPath("$.data.enabled").value(true));
+
+        assertStillActive(this.john);
+    }
+
+    @Test
+    @DisplayName("BR-student-lifecycle: the course admin of another course still may not edit her")
+    void courseAdminOfAnotherCourseMayNotEditHer() throws Exception {
+        this.mockMvc.perform(get(this.baseUrl + "/students/" + this.jana.getId()).header(HttpHeaders.AUTHORIZATION, login("b.wei@abc.edu")))
+                .andExpect(status().isForbidden());
     }
 
     // Extension 3a2

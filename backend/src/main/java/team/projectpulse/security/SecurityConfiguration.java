@@ -207,8 +207,11 @@ public class SecurityConfiguration {
                         // Security rules for the /students/** endpoint.
                         .requestMatchers(HttpMethod.POST, this.baseUrl + "/students/search").hasAuthority("ROLE_instructor")
                         .requestMatchers(HttpMethod.POST, this.baseUrl + "/students").permitAll()
-                        .requestMatchers(HttpMethod.GET, this.baseUrl + "/students/{studentId}").access(this.userOwnershipAuthorizationManager)
-                        .requestMatchers(HttpMethod.PUT, this.baseUrl + "/students/{studentId}").access(this.userOwnershipAuthorizationManager)
+                        // GET and PUT also admit the course admin of her course, assigned to her course section or not: the
+                        // general edit is the interim reactivation path (UC-STU-reactivate-student), and BR-student-lifecycle
+                        // lets whoever may deactivate her reactivate her too.
+                        .requestMatchers(HttpMethod.GET, this.baseUrl + "/students/{studentId}").access(AuthorizationManagers.anyOf(this.userOwnershipAuthorizationManager, this.studentLifecycleAuthorizationManager))
+                        .requestMatchers(HttpMethod.PUT, this.baseUrl + "/students/{studentId}").access(AuthorizationManagers.anyOf(this.userOwnershipAuthorizationManager, this.studentLifecycleAuthorizationManager))
                         .requestMatchers(HttpMethod.DELETE, this.baseUrl + "/students/{studentId}").access(this.userOwnershipAuthorizationManager)
                         // UC-STU-deactivate-student: the course admin of her course, or an instructor assigned to her course section
                         .requestMatchers(HttpMethod.POST, this.baseUrl + "/students/{studentId}/deactivation").access(this.studentLifecycleAuthorizationManager)
