@@ -107,7 +107,7 @@
       </template>
     </el-table>
     <!-- submit button on the right side-->
-    <div style="display: flex; justify-content: flex-end">
+    <div v-if="hasRows" style="display: flex; justify-content: flex-end">
       <el-button
         type="primary"
         data-cy="evaluations-submit"
@@ -160,13 +160,17 @@ const peerEvalutions = ref<PeerEvaluation[]>()
 
 const loading = ref<boolean>(false)
 
-// A new submission while any row is not yet saved (or before the form has loaded); otherwise an update
+// The form has at least one peer evaluation to save; with none (no teammate to evaluate), it offers no save at all
+const hasRows = computed(() => (peerEvalutions.value?.length ?? 0) > 0)
+
+// A new submission while any row is not yet saved; otherwise an update
 const isNewSubmission = computed(
-  () =>
-    !peerEvalutions.value ||
-    peerEvalutions.value.length === 0 ||
-    peerEvalutions.value.some((evaluation) => evaluation.evaluationId === undefined)
+  () => peerEvalutions.value?.some((evaluation) => evaluation.evaluationId === undefined) ?? false
 )
+
+// Set when the student saves a new submission, and cleared once its confirmation email is sent. The email goes when
+// no row is left unsaved, which may be only after a retry if part of the first save failed.
+let confirmationOwed = false
 
 const teamId = ref<number>(NaN) // Team ID of the student
 
@@ -231,9 +235,10 @@ function newPeerEvaluationOf(student: Student): PeerEvaluation {
 
 // Build the form: every peer evaluation already submitted this week, as saved, then one unsaved row per teammate
 // whose account is active and who has none yet. No new peer evaluation of a deactivated student may be submitted
-// (BR-deactivated-student), but one of her already submitted stays editable. An unsaved row the student already
-// filled in (`unsaved`) is kept as typed rather than reset to the defaults.
-async function prepareStartingPeerEvaluations(unsaved: PeerEvaluation[] = []) {
+// (BR-deactivated-student), but one of her already submitted stays editable. A row whose save failed (`failed`) is
+// kept as typed: an update that failed replaces the server's copy of that evaluation, and a submission that failed
+// replaces the blank row of its teammate.
+async function prepareStartingPeerEvaluations(failed: PeerEvaluation[] = []) {
   const result: FetchPeerEvaluationsResponse = await getEvaluationsByEvaluatorIdAndWeek(
     (userInfoStore.userInfo as Student).id as number,
     previousWeek.value
@@ -245,10 +250,13 @@ async function prepareStartingPeerEvaluations(unsaved: PeerEvaluation[] = []) {
       !saved.some((evaluation) => evaluation.evaluateeId === student.id)
   )
   peerEvalutions.value = [
-    ...saved,
+    ...saved.map(
+      (evaluation) =>
+        failed.find((row) => row.evaluationId === evaluation.evaluationId) ?? evaluation
+    ),
     ...notYetEvaluated.map(
       (student) =>
-        unsaved.find((evaluation) => evaluation.evaluateeId === student.id) ??
+        failed.find((row) => row.evaluationId === undefined && row.evaluateeId === student.id) ??
         newPeerEvaluationOf(student)
     )
   ]
@@ -259,9 +267,9 @@ async function prepareStartingPeerEvaluations(unsaved: PeerEvaluation[] = []) {
 // rest are still saved, and the form is rebuilt from the server so that a retry updates what was saved rather than
 // submitting it again. The server's own message is already shown by the request interceptor.
 async function savePeerEvaluations() {
-  if (!peerEvalutions.value || isLoading.value) return
+  if (!peerEvalutions.value || peerEvalutions.value.length === 0 || isLoading.value) return
   const rows = peerEvalutions.value
-  const wasNewSubmission = isNewSubmission.value
+  if (isNewSubmission.value) confirmationOwed = true
   let allSaved = false
 
   isLoading.value = true
@@ -296,12 +304,18 @@ async function savePeerEvaluations() {
     isLoading.value = false
   }
 
-  if (!allSaved) return
-  if (!wasNewSubmission) {
-    ElMessage.success('Peer evaluations updated successfully')
-    return
+  // The submission is complete once no row is left unsaved, whether every save succeeded or the only rows that
+  // failed were dropped from the form (a teammate deactivated after it loaded)
+  const submissionCompleted = confirmationOwed && hasRows.value && !isNewSubmission.value
+  if (allSaved) {
+    ElMessage.success(
+      submissionCompleted
+        ? 'Peer evaluations submitted successfully'
+        : 'Peer evaluations updated successfully'
+    )
   }
-  ElMessage.success('Peer evaluations submitted successfully')
+  if (!submissionCompleted) return
+  confirmationOwed = false
   // Send a submission confirmation email to the submitter
   await sendPeerEvaluationSubmissionConfirmationEmail(previousWeekRange.value)
   ElMessage.success('A confirmation email has been sent to you.')
