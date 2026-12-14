@@ -14,7 +14,11 @@
           The default score for each criterion is 10. You can change it to a value between 0 and 10.
         </span>
         <!-- Remind the user that "You have NOT submitted the evaluation" -->
-        <el-tag v-if="isNewSubmission" type="danger" style="font-size: 14px; font-weight: bold"
+        <el-tag
+          v-if="isNewSubmission"
+          data-cy="evaluations-not-submitted"
+          type="danger"
+          style="font-size: 14px; font-weight: bold"
           >You have NOT submitted the evaluation. Click the "Submit" button.</el-tag
         >
       </div>
@@ -103,15 +107,21 @@
       </template>
     </el-table>
     <!-- submit button on the right side-->
-    <div style="display: flex; justify-content: flex-end">
+    <div v-if="hasRows" style="display: flex; justify-content: flex-end">
       <el-button
         type="primary"
-        @click="submitPeerEvaluations"
+        data-cy="evaluations-submit"
+        @click="savePeerEvaluations"
         v-if="isNewSubmission"
         :loading="isLoading"
         >Submit</el-button
       >
-      <el-button type="warning" @click="updatePeerEvaluations" :loading="isLoading" v-else
+      <el-button
+        type="warning"
+        data-cy="evaluations-update"
+        @click="savePeerEvaluations"
+        :loading="isLoading"
+        v-else
         >Update</el-button
       >
     </div>
@@ -119,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { findStudentsByTeamId } from '@/apis/student'
 import type { Student, FindStudentByTeamIdResponse } from '@/apis/student/types'
 import { findSectionById } from '@/apis/section'
@@ -150,7 +160,17 @@ const peerEvalutions = ref<PeerEvaluation[]>()
 
 const loading = ref<boolean>(false)
 
-let isNewSubmission = true // Flag to indicate if this is a new submission or an update
+// The form has at least one peer evaluation to save; with none (no teammate to evaluate), it offers no save at all
+const hasRows = computed(() => (peerEvalutions.value?.length ?? 0) > 0)
+
+// A new submission while any row is not yet saved; otherwise an update
+const isNewSubmission = computed(
+  () => peerEvalutions.value?.some((evaluation) => evaluation.evaluationId === undefined) ?? false
+)
+
+// Set when the student saves a new submission, and cleared once its confirmation email is sent. The email goes when
+// no row is left unsaved, which may be only after a retry if part of the first save failed.
+let confirmationOwed = false
 
 const teamId = ref<number>(NaN) // Team ID of the student
 
@@ -174,13 +194,15 @@ onMounted(async () => {
   sectionId.value = (userInfoStore.userInfo as Student).sectionId
   await loadCriteria()
   loading.value = true
-  prepareStartingPeerEvaluations()
-  loading.value = false
+  try {
+    await prepareStartingPeerEvaluations()
+  } finally {
+    loading.value = false
+  }
 })
 
-// Load activities based on the search criteria
+// Load the students on the same team
 async function loadStudents() {
-  // On the back end, the page number starts from 0, so subtract 1 here
   const result: FindStudentByTeamIdResponse = await findStudentsByTeamId(teamId.value)
   students.value = result.data
 }
@@ -194,69 +216,109 @@ async function loadCriteria() {
   criteria.value = rubricResult.data.criteria!
 }
 
-// Create starting peer evaluations
-async function prepareStartingPeerEvaluations() {
-  // Get the evaluations for the current week
+// A blank peer evaluation of one teammate, every criterion at the default score
+function newPeerEvaluationOf(student: Student): PeerEvaluation {
+  return {
+    week: previousWeek.value,
+    evaluatorId: (userInfoStore.userInfo as Student).id as number,
+    evaluateeId: student.id as number,
+    evaluateeName: `${student.firstName} ${student.lastName}`,
+    ratings: criteria.value.map((criterion) => ({
+      criterionId: criterion.criterionId as number,
+      criterion: criterion.criterion,
+      actualScore: 10 // Default score, can be changed by the user
+    })),
+    publicComment: '',
+    privateComment: ''
+  }
+}
+
+// Build the form: every peer evaluation already submitted this week, as saved, then one unsaved row per teammate
+// whose account is active and who has none yet. No new peer evaluation of a deactivated student may be submitted
+// (BR-deactivated-student), but one of her already submitted stays editable. A row whose save failed (`failed`) is
+// kept as typed: an update that failed replaces the server's copy of that evaluation, and a submission that failed
+// replaces the blank row of its teammate.
+async function prepareStartingPeerEvaluations(failed: PeerEvaluation[] = []) {
   const result: FetchPeerEvaluationsResponse = await getEvaluationsByEvaluatorIdAndWeek(
     (userInfoStore.userInfo as Student).id as number,
     previousWeek.value
   )
-
-  // If the student has already submitted evaluations for the current week, load them
-  if (result.data.length > 0) {
-    peerEvalutions.value = result.data
-    isNewSubmission = false
-  } else {
-    // If not, create a new set of evaluations
-    isNewSubmission = true
-    peerEvalutions.value = students.value.map((student) => ({
-      week: previousWeek.value,
-      evaluatorId: (userInfoStore.userInfo as Student).id as number,
-      evaluateeId: student.id as number,
-      evaluateeName: `${student.firstName} ${student.lastName}`,
-      ratings: criteria.value.map((criterion) => ({
-        criterionId: criterion.criterionId as number,
-        criterion: criterion.criterion,
-        actualScore: 10 // Default score, can be changed by the user
-      })),
-      publicComment: '',
-      privateComment: ''
-    }))
-  }
+  const saved = result.data
+  const notYetEvaluated = students.value.filter(
+    (student) =>
+      student.enabled !== false &&
+      !saved.some((evaluation) => evaluation.evaluateeId === student.id)
+  )
+  peerEvalutions.value = [
+    ...saved.map(
+      (evaluation) =>
+        failed.find((row) => row.evaluationId === evaluation.evaluationId) ?? evaluation
+    ),
+    ...notYetEvaluated.map(
+      (student) =>
+        failed.find((row) => row.evaluationId === undefined && row.evaluateeId === student.id) ??
+        newPeerEvaluationOf(student)
+    )
+  ]
 }
 
-// Submit peer evaluations
-async function submitPeerEvaluations() {
-  if (peerEvalutions.value) {
-    const submitPromises = peerEvalutions.value.map(async (evaluation) => {
-      const result: SubmitPeerEvaluationResponse = await submitEvaluation(evaluation)
-      return result.data
-    })
-    isLoading.value = true
-    peerEvalutions.value = await Promise.all(submitPromises) // Wait for all promises to resolve
-    isNewSubmission = false // Change to update mode
-    ElMessage.success('Peer evaluations submitted successfully')
+// Submit or update the peer evaluations: a row not yet saved is submitted, a saved one is updated. If any of them
+// fails (say a teammate was deactivated after the form loaded, so the server refuses a new evaluation of her), the
+// rest are still saved, and the form is rebuilt from the server so that a retry updates what was saved rather than
+// submitting it again. The server's own message is already shown by the request interceptor.
+async function savePeerEvaluations() {
+  if (!peerEvalutions.value || peerEvalutions.value.length === 0 || isLoading.value) return
+  const rows = peerEvalutions.value
+  if (isNewSubmission.value) confirmationOwed = true
+  let allSaved = false
+
+  isLoading.value = true
+  try {
+    const results = await Promise.allSettled(
+      rows.map((evaluation) =>
+        evaluation.evaluationId === undefined
+          ? submitEvaluation(evaluation)
+          : updateEvaluation(evaluation)
+      )
+    )
+    const failed = rows.filter((_, i) => results[i]!.status === 'rejected')
+    if (failed.length === 0) {
+      peerEvalutions.value = results.map(
+        (result) =>
+          (
+            result as PromiseFulfilledResult<
+              SubmitPeerEvaluationResponse | UpdatePeerEvaluationResponse
+            >
+          ).value.data
+      )
+      allSaved = true
+    } else {
+      await loadStudents()
+      await prepareStartingPeerEvaluations(failed)
+      ElMessage.warning(
+        `${failed.length} of ${rows.length} peer evaluations could not be saved. ` +
+          'The others were saved. Review the form and try again.'
+      )
+    }
+  } finally {
     isLoading.value = false
-
-    // Send an submission confirmation email to the submitter
-    await sendPeerEvaluationSubmissionConfirmationEmail(previousWeekRange.value)
-    ElMessage.success('A confirmation email has been sent to you.')
   }
-}
 
-// Update peer evaluations
-async function updatePeerEvaluations() {
-  if (peerEvalutions.value) {
-    const submitPromises = peerEvalutions.value.map(async (evaluation) => {
-      const result: UpdatePeerEvaluationResponse = await updateEvaluation(evaluation)
-      return result.data
-    })
-
-    isLoading.value = true
-    peerEvalutions.value = await Promise.all(submitPromises) // Wait for all promises to resolve
-    ElMessage.success('Peer evaluations updated successfully')
-    isLoading.value = false
+  // The submission is complete once no row is left unsaved, whether every save succeeded or the only rows that
+  // failed were dropped from the form (a teammate deactivated after it loaded)
+  const submissionCompleted = confirmationOwed && hasRows.value && !isNewSubmission.value
+  if (allSaved) {
+    ElMessage.success(
+      submissionCompleted
+        ? 'Peer evaluations submitted successfully'
+        : 'Peer evaluations updated successfully'
+    )
   }
+  if (!submissionCompleted) return
+  confirmationOwed = false
+  // Send a submission confirmation email to the submitter
+  await sendPeerEvaluationSubmissionConfirmationEmail(previousWeekRange.value)
+  ElMessage.success('A confirmation email has been sent to you.')
 }
 </script>
 

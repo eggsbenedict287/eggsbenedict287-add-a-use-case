@@ -1,5 +1,7 @@
 package team.projectpulse.evaluation;
 
+import team.projectpulse.student.Student;
+
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -391,6 +393,66 @@ public class EvaluationIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value(StatusCode.FORBIDDEN))
                 .andExpect(jsonPath("$.message").value("No permission."))
                 .andExpect(jsonPath("$.data").value("Access Denied"));
+    }
+
+    private void deactivateStudent(Integer studentId) {
+        Student student = this.entityManager.find(Student.class, studentId);
+        student.setEnabled(false);
+        this.entityManager.flush();
+    }
+
+    @Test
+    @DisplayName("BR-deactivated-student: no new peer evaluation of a deactivated teammate")
+    void testStudentJohnCannotAddEvaluationOfADeactivatedTeammate() throws Exception {
+        deactivateStudent(5); // Eric, John's teammate
+        List<RatingDto> ratingDtos = List.of(
+                new RatingDto(null, 1, 4.0),
+                new RatingDto(null, 2, 9.0),
+                new RatingDto(null, 3, 7.0),
+                new RatingDto(null, 4, 10.0),
+                new RatingDto(null, 5, 5.0),
+                new RatingDto(null, 6, 6.0)
+        );
+
+        LocalDate fixedDate = LocalDate.of(2023, 9, 15); // previous week is 2023-W36, open for submission
+        Clock fixedClock = Clock.fixed(fixedDate.atStartOfDay(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+        given(this.clock.instant()).willReturn(fixedClock.instant());
+        given(this.clock.getZone()).willReturn(fixedClock.getZone());
+
+        PeerEvaluationDto peerEvaluationDto = new PeerEvaluationDto(null, "2023-W36", 4, "John Smith", 5, "Eric Hudson", ratingDtos, 41.0, "Good job", "Keep it up", null, null);
+        String json = this.jsonMapper.writeValueAsString(peerEvaluationDto);
+
+        this.mockMvc.perform(post(this.baseUrl + "/evaluations").contentType(MediaType.APPLICATION_JSON).content(json).accept(MediaType.APPLICATION_JSON).header(HttpHeaders.AUTHORIZATION, this.studentJohnToken))
+                .andExpect(jsonPath("$.flag").value(false))
+                .andExpect(jsonPath("$.code").value(StatusCode.INVALID_ARGUMENT))
+                .andExpect(jsonPath("$.message").value("Eric Hudson is deactivated, so no new peer evaluation of her can be submitted."));
+    }
+
+    @Test
+    @DisplayName("BR-deactivated-student: an evaluation of a deactivated teammate already submitted stays editable in its window")
+    void testStudentJohnUpdatesEvaluationOfADeactivatedTeammate() throws Exception {
+        deactivateStudent(5); // Eric, the evaluatee of evaluation 1
+        List<RatingDto> ratingDtos = List.of(
+                new RatingDto(1, 1, 4.0),
+                new RatingDto(2, 2, 9.0),
+                new RatingDto(3, 3, 7.0),
+                new RatingDto(4, 4, 10.0),
+                new RatingDto(5, 5, 5.0),
+                new RatingDto(6, 6, 6.0)
+        );
+
+        LocalDate fixedDate = LocalDate.of(2023, 8, 8); // previous week is 2023-W31, so evaluation 1 is still editable
+        Clock fixedClock = Clock.fixed(fixedDate.atStartOfDay(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+        given(this.clock.instant()).willReturn(fixedClock.instant());
+        given(this.clock.getZone()).willReturn(fixedClock.getZone());
+
+        PeerEvaluationDto peerEvaluationDto = new PeerEvaluationDto(1, "2023-W31", 4, "John Smith", 5, "Eric Hudson", ratingDtos, 41.0, "Good job", "Keep it up", null, null);
+        String json = this.jsonMapper.writeValueAsString(peerEvaluationDto);
+
+        this.mockMvc.perform(put(this.baseUrl + "/evaluations/1").contentType(MediaType.APPLICATION_JSON).content(json).accept(MediaType.APPLICATION_JSON).header(HttpHeaders.AUTHORIZATION, this.studentJohnToken))
+                .andExpect(jsonPath("$.flag").value(true))
+                .andExpect(jsonPath("$.code").value(StatusCode.SUCCESS))
+                .andExpect(jsonPath("$.data.totalScore").value(41.0));
     }
 
     @Test

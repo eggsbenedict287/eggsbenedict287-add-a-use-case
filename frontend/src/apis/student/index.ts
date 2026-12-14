@@ -9,7 +9,8 @@ import type {
   UpdateStudentResponse,
   Student,
   RegistrationParams,
-  FindStudentByTeamIdResponse
+  FindStudentByTeamIdResponse,
+  DeactivateStudentResponse
 } from './types'
 
 enum API {
@@ -39,3 +40,7 @@ export const updateStudent = (updatedStudent: Student) =>
 
 export const deleteStudent = (id: number) =>
   request.delete<any, DeleteStudentResponse>(`${API.STUDENTS_ENDPOINT}/${id}`)
+
+// UC-STU-deactivate-student: its own action, never the general edit's enabled flag
+export const deactivateStudent = (id: number) =>
+  request.post<any, DeactivateStudentResponse>(`${API.STUDENTS_ENDPOINT}/${id}/deactivation`)
